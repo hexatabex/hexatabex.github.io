@@ -58,7 +58,7 @@ nav a:hover{background:rgba(0,0,0,.06)}
 /* hero */
 .hero{padding:140px 0 40px;text-align:center}.hero h1,.hero .sub,.hero .cta-row{padding:0 24px}
 .hero h1{font-size:clamp(2.4rem,6vw,4.6rem);line-height:1.05;letter-spacing:-.035em;font-weight:800;margin:0 auto;max-width:900px}
-.stage{position:relative;height:clamp(480px,46vw,660px);margin:20px 0 0;overflow:hidden;cursor:grab;touch-action:pan-y;
+.stage{position:relative;height:clamp(480px,50vw,900px);margin:20px 0 0;overflow:hidden;cursor:grab;touch-action:pan-y;
   }
 .stage:active{cursor:grabbing}
 .ring{position:absolute;inset:0;transform-style:preserve-3d}
@@ -307,9 +307,11 @@ const hOf=x=>hc+(hE-hc)*Math.pow(Math.min(Math.abs(x)/E,2.2),1.7);   // half hei
 const rhoOf=x=>.3+.25*Math.pow(Math.min(Math.abs(x)/E,2.2),1.2);      // card width / full height
 function build(){
   const W=stage.clientWidth;Hh=stage.clientHeight;E=W/2;
-  BW=BH=W<760?340:520;
+  const u=W<760?1:W/940;               // everything scales with the screen width, so wide screens look like the 940px design
+  BW=BH=(W<760?340:520)*u;
   items.forEach(el=>{el.style.width=BW+'px';el.style.height=BH+'px';el.style.setProperty('--b',BW+'px')});
-  hc=.05*Hh;hE=(W<760?.62:.9)*Hh/2;
+  if(W<760){hc=.05*Hh;hE=.62*Hh/2}
+  else{hc=.0255*W;hE=Math.min(.23*W,Hh/2)}
   T=[0];let x=0;
   for(let t=0;t<N/2;t+=ST){x+=2*hOf(x)*rhoOf(x)*ST;T.push(x);if(x>1.9*E){UE=t;break}}
   if(!UE)UE=N/2-1;
