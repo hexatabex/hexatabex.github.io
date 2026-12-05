@@ -263,15 +263,15 @@ boxes.slice(0,6).forEach((b,k)=>{
 });
 
 // ── Modal ──
-const ov=document.getElementById('overlay');
+const ov=document.getElementById('overlay'),closeBtn=document.getElementById('close');
 function openModal(b){
   mVis.style.background=grad(b.g);mVis.innerHTML=`<i class="fas ${b.i}"></i>`;
   mTitle.textContent=b.n;mDesc.textContent=b.s+' · '+b.d;
   mPrice.innerHTML=`${az(b.p)}<s>${az(b.o)}</s>`;
-  order.textContent='Sifariş et';ov.classList.add('open');close.focus();
+  order.textContent='Sifariş et';ov.classList.add('open');closeBtn.focus();
 }
 const shut=()=>ov.classList.remove('open');
-close.onclick=shut;
+closeBtn.onclick=shut;
 ov.addEventListener('click',e=>{if(e.target===ov)shut()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')shut()});
 order.onclick=()=>{order.textContent='Sifariş qəbul edildi ✓'};
