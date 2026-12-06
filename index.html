@@ -9,11 +9,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<script>window.FontAwesomeConfig={autoReplaceSvg:"nest"};</script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script>
-/* Theme follows the device: dark device -> dark site, light device -> light site */
-document.documentElement.setAttribute('data-theme',(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light');
+/* Theme: a manual choice is remembered; otherwise follow the device (dark device -> dark, light device -> light) */
+(function(){var t=null;try{t=localStorage.getItem('tabex-theme')}catch(e){}
+if(t!=='dark'&&t!=='light')t=(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches)?'dark':'light';
+document.documentElement.setAttribute('data-theme',t)})();
 </script>
 <style>
 :root{
@@ -471,17 +472,19 @@ form.addEventListener('submit',e=>{
   email.value='';
 });
 
-// ── Theme (light / dark): follows the device automatically, the button only switches it for this visit ──
+// ── Theme (light / dark): follows the device until the button is used, then the choice is remembered ──
 const themeBtn=document.getElementById('theme'),root=document.documentElement;
-function setTheme(t){
+const saved=()=>{try{const v=localStorage.getItem('tabex-theme');return v==='dark'||v==='light'?v:null}catch(e){return null}};
+function setTheme(t,save){
   root.setAttribute('data-theme',t);
   themeBtn.setAttribute('aria-pressed',String(t==='dark'));
   themeBtn.setAttribute('aria-label',t==='dark'?'İşıqlı rejim':'Tünd rejim');
+  if(save){try{localStorage.setItem('tabex-theme',t)}catch(e){}}
 }
-setTheme(root.getAttribute('data-theme')||'light');
-themeBtn.onclick=()=>setTheme(root.getAttribute('data-theme')==='dark'?'light':'dark');
+setTheme(root.getAttribute('data-theme')||'light',false);
+themeBtn.onclick=()=>setTheme(root.getAttribute('data-theme')==='dark'?'light':'dark',true);
 if(window.matchMedia){const mq=matchMedia('(prefers-color-scheme:dark)');
-  const onSys=e=>setTheme(e.matches?'dark':'light');
+  const onSys=e=>{if(!saved())setTheme(e.matches?'dark':'light',false)};
   mq.addEventListener?mq.addEventListener('change',onSys):mq.addListener&&mq.addListener(onSys)}
 </script>
 </body>
