@@ -412,6 +412,7 @@ const BASE=.012;
 let pos=0,vel=BASE,drag=false,lastX=0,dir=1;   // dir: direction the tunnel keeps drifting in (+1 = left, -1 = right)
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const rootEl=document.documentElement;
+const touch=matchMedia('(pointer:coarse)').matches;   // phones/tablets: the per-card motion blur is the most expensive effect, skip it there
 // "lite" mode: switched on automatically when the device can't keep up (low FPS) or is very weak.
 // The tunnel keeps the same shape, speed and look, only the soft motion blur and the glass blur over the moving cards are dropped.
 let lite=(navigator.deviceMemory&&navigator.deviceMemory<=2)||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=2);
@@ -422,26 +423,33 @@ function render(){
     let d=((k-pos)%N+N)%N;if(d>=N/2)d-=N;
     const c=items[k];
     if(Math.abs(d)>UE){if(c._v!==0){c.style.visibility='hidden';c._v=0}continue}
+    const xl=Xt(d-.5)-.4,xr=Xt(d+.5)+.4;
+    // cards that are completely outside the screen are not drawn at all (the biggest, most stretched cards sit out there and cost the most GPU memory)
+    if(xr<-E-24||xl>E+24){if(c._v!==0){c.style.visibility='hidden';c._v=0}continue}
     if(c._v!==1){c.style.visibility='visible';c._v=1}
-    const xl=Xt(d-.5)-.4,xr=Xt(d+.5)+.4,hl=hOf(xl),hr=hOf(xr);
+    const hl=hOf(xl),hr=hOf(xr);
     c.style.transform=quad(xl,-hl,xr,-hr,xr,hr,xl,hl);
     // whole-pixel blur steps: the filter is only re-rasterised when the step changes
-    const b=lite?0:Math.round(Math.min(9,bl*(hl+hr)/150));
+    const b=(lite||touch)?0:Math.round(Math.min(9,bl*(hl+hr)/150));
     if(c._b!==b){c.style.filter=b>=1?`blur(${b}px)`:'none';c._b=b}
   }
 }
 // time-based motion: same speed on 30, 60 or 120 Hz screens, never jumps after a slow frame
-let last=0,avg=16.7,warm=0,slowFor=0,running=false,raf=0;
+let last=0,avg=16.7,warm=0,slowFor=0,running=false,raf=0,half=false,probe=[],lastDraw=0;
 function tick(now){
   raf=0;if(!running)return;
+  // 90/120 Hz phones: measure the refresh rate once and draw every 2nd frame (60 fps) so the GPU has half the work; motion is time-based so speed does not change
+  if(probe&&last){probe.push(now-last);if(probe.length>=40){probe.sort((a,b)=>a-b);half=touch&&probe[20]<10.5;probe=null}}
+  if(half&&last&&now-lastDraw<12.5){raf=requestAnimationFrame(tick);return}
+  lastDraw=now;
   const ms=last?Math.min(now-last,100):16.7;last=now;
   const dt=Math.min(ms,50)/16.667;
   if(!drag){pos+=vel*dt;vel*=Math.pow(.95,dt);if(!reduce&&Math.abs(vel)<BASE)vel=BASE*dir}
   render();
   if(!lite&&++warm>90){                       // after ~1.5 s of warm-up, watch the frame rate
     avg=avg*.92+ms*.08;
-    slowFor=avg>30?slowFor+1:0;               // average slower than ~33 fps
-    if(slowFor>45){lite=true;rootEl.classList.add('lite')}
+    slowFor=avg>26?slowFor+1:0;               // average slower than ~38 fps
+    if(slowFor>30){lite=true;rootEl.classList.add('lite')}
   }
   raf=requestAnimationFrame(tick);
 }
