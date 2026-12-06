@@ -110,11 +110,11 @@ html[data-theme="dark"] .theme .moon{display:none}
 /* hero */
 .hero{padding:140px 0 40px;text-align:center}.hero h1,.hero .sub,.hero .cta-row{padding:0 24px}
 .hero h1{font-size:clamp(2.4rem,6vw,4.6rem);line-height:1.05;letter-spacing:-.035em;font-weight:800;margin:0 auto;max-width:900px}
-.stage{position:relative;height:clamp(480px,50vw,900px);margin:20px 0 0;overflow:hidden;cursor:grab;touch-action:pan-y;
+.stage{position:relative;height:clamp(480px,50vw,900px);margin:20px 0 0;overflow:hidden;contain:layout paint;cursor:grab;touch-action:pan-y;
   }
 .stage:active{cursor:grabbing}
 .ring{position:absolute;inset:0;transform-style:preserve-3d}
-.card3d{position:absolute;left:50%;top:50%;transform-origin:0 0;border-radius:calc(var(--b)*.03);overflow:hidden;will-change:transform,filter;
+.card3d{position:absolute;left:50%;top:50%;transform-origin:0 0;border-radius:calc(var(--b)*.03);overflow:hidden;will-change:transform;
   display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--b)*.08);user-select:none;-webkit-user-select:none}
 .card3d .ico{font-size:calc(var(--b)*.3);opacity:.95}
 .card3d .cap{font-weight:700;letter-spacing:-.02em;font-size:calc(var(--b)*.075);line-height:1.15}
@@ -219,6 +219,9 @@ footer .f-logo{display:block;height:32px;width:auto;margin-bottom:10px}
   
   form{border-radius:28px;flex-direction:column;padding:12px}form input{padding:12px 14px}
 }
+/* lite mode (slow devices): drop the glass blur that sits over the moving tunnel */
+html.lite header::before,html.lite header .logo,html.lite header .nav-cta,html.lite header .theme,html.lite header nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.lite header::before{background:var(--b1)}
 /* dark theme overrides */
 html[data-theme="dark"] .blobs i{opacity:.5}
 html[data-theme="dark"] .blobs i:nth-child(2){background:radial-gradient(circle,#3a46a8 0%,rgba(58,70,168,0) 68%)}
@@ -386,7 +389,7 @@ let BW,BH,Hh,E,hc,hE,T=[],UE=0;
 const hOf=x=>hc+(hE-hc)*Math.pow(Math.min(Math.abs(x)/E,2.2),1.7);   // half height at screen offset x
 const rhoOf=x=>.3+.25*Math.pow(Math.min(Math.abs(x)/E,2.2),1.2);      // card width / full height
 function build(){
-  const W=stage.clientWidth;Hh=stage.clientHeight;E=W/2;
+  const W=stage.clientWidth;lastW=W;Hh=stage.clientHeight;E=W/2;
   const u=W<760?1:W/940;               // everything scales with the screen width, so wide screens look like the 940px design
   BW=BH=(W<760?340:520)*u;
   items.forEach(el=>{el.style.width=BW+'px';el.style.height=BH+'px';el.style.setProperty('--b',BW+'px')});
@@ -406,33 +409,62 @@ function quad(x0,y0,x1,y1,x2,y2,x3,y3){
   return `matrix3d(${a/BW},${d/BW},0,${g/BW},${b/BH},${e/BH},0,${h/BH},0,0,1,0,${x0},${y0},0,1)`;
 }
 const BASE=.012;
-let pos=0,vel=BASE,drag=false,lastX=0;
+let pos=0,vel=BASE,drag=false,lastX=0,dir=1;   // dir: direction the tunnel keeps drifting in (+1 = left, -1 = right)
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const rootEl=document.documentElement;
+// "lite" mode: switched on automatically when the device can't keep up (low FPS) or is very weak.
+// The tunnel keeps the same shape, speed and look, only the soft motion blur and the glass blur over the moving cards are dropped.
+let lite=(navigator.deviceMemory&&navigator.deviceMemory<=2)||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=2);
+if(lite)rootEl.classList.add('lite');
 function render(){
   const bl=Math.abs(vel)*4;
   for(let k=0;k<N;k++){
     let d=((k-pos)%N+N)%N;if(d>=N/2)d-=N;
     const c=items[k];
-    if(Math.abs(d)>UE){c.style.visibility='hidden';continue}
-    c.style.visibility='visible';
+    if(Math.abs(d)>UE){if(c._v!==0){c.style.visibility='hidden';c._v=0}continue}
+    if(c._v!==1){c.style.visibility='visible';c._v=1}
     const xl=Xt(d-.5)-.4,xr=Xt(d+.5)+.4,hl=hOf(xl),hr=hOf(xr);
     c.style.transform=quad(xl,-hl,xr,-hr,xr,hr,xl,hl);
-    const b=Math.min(9,bl*(hl+hr)/150);
-    c.style.filter=b>.3?`blur(${b.toFixed(1)}px)`:'none';
+    // whole-pixel blur steps: the filter is only re-rasterised when the step changes
+    const b=lite?0:Math.round(Math.min(9,bl*(hl+hr)/150));
+    if(c._b!==b){c.style.filter=b>=1?`blur(${b}px)`:'none';c._b=b}
   }
 }
-function tick(){
-  if(!drag){pos+=vel;vel*=.95;if(!reduce&&Math.abs(vel)<BASE)vel=BASE}
-  render();requestAnimationFrame(tick);
+// time-based motion: same speed on 30, 60 or 120 Hz screens, never jumps after a slow frame
+let last=0,avg=16.7,warm=0,slowFor=0,running=false,raf=0;
+function tick(now){
+  raf=0;if(!running)return;
+  const ms=last?Math.min(now-last,100):16.7;last=now;
+  const dt=Math.min(ms,50)/16.667;
+  if(!drag){pos+=vel*dt;vel*=Math.pow(.95,dt);if(!reduce&&Math.abs(vel)<BASE)vel=BASE*dir}
+  render();
+  if(!lite&&++warm>90){                       // after ~1.5 s of warm-up, watch the frame rate
+    avg=avg*.92+ms*.08;
+    slowFor=avg>30?slowFor+1:0;               // average slower than ~33 fps
+    if(slowFor>45){lite=true;rootEl.classList.add('lite')}
+  }
+  raf=requestAnimationFrame(tick);
 }
-stage.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;vel=0;stage.setPointerCapture(e.pointerId)});
+function run(v){
+  if(v===running)return;running=v;
+  if(v){last=0;if(!raf)raf=requestAnimationFrame(tick)}
+}
+// the tunnel only runs while it is on screen and the tab is visible
+let onScreen=true;
+const sync=()=>run(onScreen&&!document.hidden);
+if('IntersectionObserver' in window)new IntersectionObserver(es=>{onScreen=es[0].isIntersecting;sync()},{rootMargin:'120px'}).observe(stage);
+document.addEventListener('visibilitychange',sync);
+stage.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;vel=0;stage.setPointerCapture(e.pointerId)},{passive:true});
 stage.addEventListener('pointermove',e=>{
   if(!drag)return;const dx=e.clientX-lastX;lastX=e.clientX;
-  pos-=dx/90;vel=-dx/90*.6;
-});
-['pointerup','pointercancel'].forEach(t=>stage.addEventListener(t,()=>drag=false));
-addEventListener('resize',build);
-build();tick();
+  if(!dx)return;
+  pos-=dx/90;vel=-dx/90*.6;dir=dx<0?1:-1;       // swipe left -> keeps going left, swipe right -> keeps going right
+},{passive:true});
+['pointerup','pointercancel','lostpointercapture'].forEach(t=>stage.addEventListener(t,()=>drag=false,{passive:true}));
+// phones fire "resize" while the address bar hides/shows: only rebuild when the width really changed
+let lastW=0;
+addEventListener('resize',()=>{if(stage.clientWidth!==lastW)build()});
+build();lastW=stage.clientWidth;sync();
 
 // ── Slides ──
 const contents=[
