@@ -157,8 +157,10 @@ const FBON=!!(FB_CONFIG.apiKey&&FB_CONFIG.projectId);
 let FB=null,booting=FBON,pend=false,svT;
 const emailOf=u=>"u_"+String(u).trim().toLowerCase().replace(/\./g,"-")+"@users.tabex.app";
 const loadJS=src=>new Promise((ok,no)=>{const t=document.createElement("script");t.src=src;t.onload=ok;t.onerror=()=>no(new Error("load "+src));document.head.appendChild(t)});
+const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SI=u=>/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(u||"")?u:"";
 let unW=null;
-async function loadDishes(){try{try{const rs=await FB.db.collection("restaurants").get();rs.docs.map(x=>x.data()).filter(x=>x.active!==false&&x.rid&&!R.some(r=>r.id===x.rid)).sort((a,b)=>(a.created||0)-(b.created||0)).forEach(x=>R.push({id:x.rid,n:x.name||"Restoran",t:x.t||"Yeni restoran",r:"Yeni",d:x.d||"",a:x.a||""}))}catch(e){}const sn=await FB.db.collection("dishes").get();sn.docs.map(x=>x.data()).sort((a,b)=>a.ts-b.ts).forEach(x=>{const id=D.length;D.push({id,r:x.rid,n:x.n,c:x.c||"Sürpriz Qutu",d:(x.reveal&&x.contents)?"Sürpriz qutu · İçində: "+x.contents:"Sürpriz qutu: içindəkilər təhvil zamanı bəlli olur.",p:x.p,k:"mezze",h:!x.active});IM[id]="mezze"})}catch(e){}}
+async function loadDishes(){try{try{const rs=await FB.db.collection("restaurants").get();rs.docs.map(x=>x.data()).filter(x=>x.active!==false&&x.rid&&!R.some(r=>r.id===x.rid)).sort((a,b)=>(a.created||0)-(b.created||0)).forEach(x=>R.push({id:E(x.rid),n:E(x.name||"Restoran"),t:E(x.t||"Yeni restoran"),r:"Yeni",d:E(x.d),a:E(x.a),img:SI(x.img)}))}catch(e){}const sn=await FB.db.collection("dishes").get();sn.docs.map(x=>({fid:x.id,...x.data()})).sort((a,b)=>a.ts-b.ts).forEach(x=>{const id=D.length;D.push({id,r:E(x.rid),n:E(x.n),c:E(x.c||"Sürpriz Qutu"),d:(x.reveal&&x.contents)?"Sürpriz qutu · İçində: "+E(x.contents):"Sürpriz qutu: içindəkilər təhvil zamanı bəlli olur.",p:Number(x.p)||0,k:"mezze",fid:x.fid,stock:Number(x.stock)||0,img:SI(x.img),h:!x.active||!!x.deleted});IM[id]="mezze"})}catch(e){}}
 function watchT(){unW&&unW();unW=FB.db.collection("tickets").where("uid","==",CU).onSnapshot(sn=>{let ch=false;sn.docs.forEach(d=>{const t=S.tix.find(x=>x.code===d.id);if(t&&t.st!==d.data().st){t.st=d.data().st;ch=true}});if(ch){save();if(["qr","profile"].includes(view()))render()}},()=>{})}
 async function fbInit(){const b="https://www.gstatic.com/firebasejs/10.14.1/";await loadJS(b+"firebase-app-compat.js");await Promise.all([loadJS(b+"firebase-auth-compat.js"),loadJS(b+"firebase-firestore-compat.js")]);firebase.initializeApp(FB_CONFIG);FB={auth:firebase.auth(),db:firebase.firestore()}}
 let U={name:"",user:"",since:0};let CU=null;
@@ -250,24 +252,35 @@ function bump(){const c=$("#cartBtn");c.classList.remove("bump");void c.offsetWi
 function nav(){navRender();navFx()}
 function navRender(){const v=view();$("#nav").innerHTML=[["menu","Menyu"],["qr","QR Kodlar"+(S.tix.length?` (${S.tix.length})`:"")],["profile","Profil"],["settings","Tənzimləmələr"]].map(([h,t])=>`<a href="#${h}" class="${v===h?"on":""}">${t}</a>`).join("")+`<a href="#" id="out">Çıxış</a>`;
 $("#cartBtn").innerHTML=`${ic("bag")} Səbət (${cnt()})`;$("#out").onclick=e=>{e.preventDefault();logout()}}
-const view=()=>["menu","qr","profile","settings"].includes(location.hash.slice(1))?location.hash.slice(1):"menu";
+const view=()=>location.hash.startsWith("#r/")?"rest":["menu","qr","profile","settings"].includes(location.hash.slice(1))?location.hash.slice(1):"menu";
 
-const act=id=>S.cart[id]?`<div class="q2 big"><button data-dm="${id}">${ic("minus")}</button><span>${S.cart[id]}</span><button data-dp="${id}">${ic("plus")}</button></div>`:`<button class="btn" data-add="${id}">${ic("plus")} Əlavə et</button>`;
+const left=id=>D[id]&&D[id].fid?D[id].stock:Infinity;
+const act=id=>S.cart[id]?`<div class="q2 big"><button data-dm="${id}">${ic("minus")}</button><span>${S.cart[id]}</span><button data-dp="${id}">${ic("plus")}</button></div>`:left(id)<=0?`<button class="btn" disabled style="opacity:.5;cursor:default">Tükənib</button>`:`<button class="btn" data-add="${id}">${ic("plus")} Əlavə et</button>`;
 function slot(id){const el=document.querySelector(`[data-slot="${id}"]`);if(!el)return;const sp=el.querySelector(".q2 span");if(S.cart[id]&&sp){sp.textContent=S.cart[id];return}el.innerHTML=act(id);bindSlot(el)}
 function bindSlot(el){el.querySelectorAll("[data-add],[data-dp]").forEach(b=>b.onclick=()=>chg(b.dataset.add||b.dataset.dp,1));el.querySelectorAll("[data-dm]").forEach(b=>b.onclick=()=>chg(b.dataset.dm,-1))}
-function chg(id,d){const was=S.cart[id]||0;S.cart[id]=was+d;if(S.cart[id]<=0)delete S.cart[id];save();nav();if(d>0&&!was)bump();slot(id)}
-const gridHTML=L=>L.map((d,ix)=>`<article class="dc" style="--i:${Math.min(ix,8)}"><div class="im"><img src="${IMG[IM[d.id]]}" alt="${d.n}" loading="lazy"></div><div class="b"><div class="m"><b>${rn(d.r).n}</b> · ${d.c}</div><h3>${d.n}</h3><p>${d.d}</p><div class="f"><div><span class="old">${m(d.p)}</span> <span class="sm">60% endirim</span><span class="pr">${m(nw(d.p))}</span></div><div class="slot" data-slot="${d.id}">${act(d.id)}</div></div></div></article>`).join("")||'<div class="empty">Heç nə tapılmadı.</div>';
-const menuL=()=>{const q=S.q.toLowerCase();return D.filter(d=>(S.filter==="all"||d.r===S.filter)&&(!q||(d.n+d.c+rn(d.r).n).toLowerCase().includes(q)))};
+function chg(id,d){const was=S.cart[id]||0;if(d>0&&was+d>left(id))return;S.cart[id]=was+d;if(S.cart[id]<=0)delete S.cart[id];save();nav();if(d>0&&!was)bump();slot(id)}
+const gridHTML=L=>L.map((d,ix)=>`<article class="dc" style="--i:${Math.min(ix,8)}"><div class="im"><img src="${d.img||IMG[IM[d.id]]}" alt="${d.n}" loading="lazy"></div><div class="b"><div class="m"><b data-open="${d.r}" style="cursor:pointer;text-decoration:underline dotted">${rn(d.r).n}</b> · ${d.c}</div><h3>${d.n}</h3><p>${d.d}</p><div class="f"><div><span class="old">${m(d.p)}</span> <span class="sm">60% endirim</span>${d.fid?`<span class="sm" style="display:block;margin-top:2px">${d.stock>0?d.stock+" qutu qalıb":"Tükənib"}</span>`:""}<span class="pr">${m(nw(d.p))}</span></div><div class="slot" data-slot="${d.id}">${act(d.id)}</div></div></div></article>`).join("")||'<div class="empty">Heç nə tapılmadı.</div>';
+const menuL=()=>{const q=S.q.toLowerCase();return D.filter(d=>!d.h&&(S.filter==="all"||d.r===S.filter)&&(!q||(d.n+d.c+rn(d.r).n).toLowerCase().includes(q)))};
 function pill(an){const t=$("#mt");if(!t)return;const o=t.querySelector("button.on"),p=t.querySelector(".tp");if(!o)return;if(!an){t.classList.add("nt")}p.style.left=o.offsetLeft+"px";p.style.width=o.offsetWidth+"px";t.classList.add("rd");if(!an){void t.offsetWidth;t.classList.remove("nt")}}
 addEventListener("resize",()=>pill(false));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>pill(false));
 function menuUpdate(){$("#app").classList.remove("enter");const L=menuL();$("#gr").innerHTML=gridHTML(L);$("#mc").textContent=L.length+" yemək göstərilir · Minimum 60% endirimlə";document.querySelectorAll(".rc").forEach(b=>b.classList.toggle("on",S.filter===b.dataset.r));document.querySelectorAll("[data-f]").forEach(b=>b.classList.toggle("on",S.filter===b.dataset.f));document.querySelectorAll("#gr .slot").forEach(bindSlot);pill(true)}
+const rcIn=r=>`${r.img?`<img src="${r.img}" alt="" style="width:100%;height:96px;object-fit:cover;border-radius:8px;margin-bottom:8px">`:""}<div class="t"><span>${r.t}</span><span style="color:#c77a10;display:inline-flex;gap:4px;align-items:center">${ic("star",12)} ${r.r}</span></div><h3>${r.n}</h3><p>${r.d}</p><div class="a">${ic("pin",14)} ${r.a}</div><span style="display:inline-block;margin-top:8px;font-weight:600;text-decoration:underline">Restorana bax →</span>`;
+const rrHTML=()=>{const q=S.q.trim().toLowerCase();if(!q)return"";const L=R.filter(r=>(r.n+" "+r.t).toLowerCase().includes(q));return L.length?`<h2>Restoranlar</h2><div class="rest">${L.map(r=>`<a class="rc" href="#r/${r.id}" style="display:block;text-decoration:none">${rcIn(r)}</a>`).join("")}</div>`:""};
+function vRest(){const id=decodeURIComponent(location.hash.slice(3)),r=R.find(x=>x.id===id);if(!r)return`<div class="empty">Restoran tapılmadı.<br><a href="#menu">Menyuya qayıt</a></div>`;
+if(S.rcr!==id){S.rcr=id;S.rc=""}const all=D.filter(d=>d.r===id&&!d.h),cats=[...new Set(all.map(d=>d.c))];
+const chip=(k,t)=>`<button data-rc="${k}" class="${(S.rc||"")===k?"on":""}" style="border:1px solid var(--line);background:${(S.rc||"")===k?"#1c4a33":"#fff"};color:${(S.rc||"")===k?"#fff":"inherit"};border-radius:99px;padding:8px 16px;cursor:pointer;font-weight:600;font-family:inherit">${t}</button>`;
+return `<a href="#menu" class="sm mut" style="display:inline-block;margin-top:28px;text-decoration:none">← Menyuya qayıt</a>
+<div style="border-radius:20px;overflow:hidden;margin:14px 0 20px;background:${r.img?`url('${r.img}') center/cover`:"linear-gradient(135deg,#1c4a33,#3d7a5a)"}"><div style="padding:90px 28px 24px;background:linear-gradient(0deg,rgba(10,20,15,.88),rgba(10,20,15,0));color:#fff"><small>${r.t} · ${r.r}</small><h1 style="margin:4px 0 6px;color:#fff">${r.n}</h1><div style="display:flex;gap:6px;align-items:center">${ic("pin",14)} ${r.a||"Ünvan yazılmayıb"}</div></div></div>
+${r.d?`<p class="mut">${r.d}</p>`:""}
+${cats.length?`<div id="rcs" style="display:flex;gap:8px;flex-wrap:wrap;margin:18px 0">${chip("","Hamısı")}${cats.map(c=>chip(c,c)).join("")}</div>`:""}
+<div class="grid" id="gr">${gridHTML(all.filter(d=>!S.rc||d.c===S.rc))}</div>`}
 function vMenu(){const q=S.q.toLowerCase();const L=D.filter(d=>!d.h&&(S.filter==="all"||d.r===S.filter)&&(!q||(d.n+d.c+rn(d.r).n).toLowerCase().includes(q)));
 return `<section class="hero"><div><div class="sm mut">Bütün yerli mətbəxlərdə minimum 60% endirim</div><h1>Bakı mətbəxlərinin seçilmiş təamları — QR kodla təhvil al.</h1>
 <p class="mut">Hər yemək $15–$20 ilkin qiymət üzərindən minimum 60% Tabex üzv endirimi ilə göstərilir. İstədiyiniz qədər yemək sifariş edin və hər boşqab üçün unikal QR kod əldə edin.</p>
 <div class="sw">${ic("search",17)}<input class="search" id="q" placeholder="Şah Plov, kabab, dolma və ya restoran axtar…" value="${S.q}"></div></div>
 <div class="himg" style="background:linear-gradient(0deg,rgba(10,20,15,.88),rgba(10,20,15,.05) 65%),url(${IMG.mezze}) center/cover"><div><small>4 tərəfdaş restoran · 15–20 dəqiqəyə hazır</small><b>İsti-isti hazırlanır, birbaşa kassadan təhvil alınır</b></div></div></section>
-<h2>Məşhur Yerli Restoranlar</h2><div class="mut sm">Yeməklərini görmək üçün restoran seçin.</div>
-<div class="rest">${R.map(r=>`<button class="rc ${S.filter===r.id?"on":""}" data-r="${r.id}"><div class="t"><span>${r.t}</span><span style="color:#c77a10;display:inline-flex;gap:4px;align-items:center">${ic("star",12)} ${r.r}</span></div><h3>${r.n}</h3><p>${r.d}</p><div class="a">${ic("pin",14)} ${r.a}</div></button>`).join("")}</div>
+<div id="rr">${rrHTML()}</div><h2>Məşhur Yerli Restoranlar</h2><div class="mut sm">Yeməklərini görmək üçün restoran seçin.</div>
+<div class="rest">${R.map(r=>`<button class="rc ${S.filter===r.id?"on":""}" data-r="${r.id}">${r.img?`<img src="${r.img}" alt="" style="width:100%;height:96px;object-fit:cover;border-radius:8px;margin-bottom:8px">`:""}<div class="t"><span>${r.t}</span><span style="color:#c77a10;display:inline-flex;gap:4px;align-items:center">${ic("star",12)} ${r.r}</span></div><h3>${r.n}</h3><p>${r.d}</p><div class="a">${ic("pin",14)} ${r.a}</div><span data-open="${r.id}" style="display:inline-block;margin-top:8px;font-weight:600;color:var(--acc,#1c4a33);text-decoration:underline">Restorana bax →</span></button>`).join("")}</div>
 <div class="bar"><div><h2>Yerli Yeməklər Menyusu</h2><div class="mut sm" id="mc">${L.length} yemək göstərilir · Minimum 60% endirimlə</div></div>
 <div class="tabs sl" id="mt"><span class="tp"></span>${[["all","Bütün Mətbəxlər"],["abs","Absheron"],["bak","Baku"],["cas","Caspian"],["niz","Nizami"]].map(([k,t])=>`<button data-f="${k}" class="${S.filter===k?"on":""}">${t}</button>`).join("")}</div></div>
 <div class="grid" id="gr">${gridHTML(L)}</div>`}
@@ -300,7 +313,7 @@ function render(){const h=location.hash.slice(1);
 if(booting){document.body.classList.add("auth");$("#app").innerHTML=`<div class="au">${DECOR}</div>`;return}
 if(!CU){const m=h==="register"?h:"login";document.body.classList.add("auth");$("#app").innerHTML=vAuth(m);authBind(m);return}
 document.body.classList.remove("auth");if(["login","register"].includes(h)){location.hash="menu";return}
-const v=view();$("#app").innerHTML={menu:vMenu,qr:vQR,profile:vProfile,settings:vSet}[v]();nav();navFx();bind();if(v!=="qr")S.banner=false}
+const v=view();$("#app").innerHTML={menu:vMenu,rest:vRest,qr:vQR,profile:vProfile,settings:vSet}[v]();nav();navFx();bind();if(v!=="qr")S.banner=false}
 let navReady=false;
 function navFx(){const n=$("#nav"),ind=$("#ind"),hv=$("#hv"),nv=$("#nv"),links=[...n.querySelectorAll("a")];links.forEach(a=>a.dataset.t=a.textContent);
 const set=(el,a,p)=>{el.style.left=(a.offsetLeft-n.scrollLeft-p)+"px";el.style.width=(a.offsetWidth+p*2)+"px"};
@@ -311,7 +324,7 @@ if(!navReady){navReady=true;requestAnimationFrame(()=>requestAnimationFrame(()=>
 addEventListener("resize",()=>navFx());
 function bind(){const a=$("#app");pill(false);
 const o2=$("#out2");if(o2)o2.onclick=()=>$("#out").click();
-const q=$("#q");if(q)q.oninput=e=>{S.q=e.target.value;menuUpdate()};
+const q=$("#q");if(q)q.oninput=e=>{S.q=e.target.value;menuUpdate();const rr=$("#rr");if(rr)rr.innerHTML=rrHTML()};
 a.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{S.filter=S.filter===b.dataset.r?"all":b.dataset.r;menuUpdate()});
 a.querySelectorAll("[data-f]").forEach(b=>b.onclick=()=>{S.filter=b.dataset.f;menuUpdate()});
 a.querySelectorAll(".slot").forEach(bindSlot);
@@ -337,16 +350,19 @@ if(sv){for(const k of["cn","cc","ce","cv"]){const e=$("#"+k);if(e&&sv[k]!==null)
 $("#ov").classList.add("on");$("#dr").classList.add("on");
 $("#x").onclick=closeCart;
 $("#dr").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const i=b.dataset.m;if(--S.cart[i]<=0)delete S.cart[i];save();nav();openCart()});
-$("#dr").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{S.cart[b.dataset.p]++;save();nav();openCart()});
+$("#dr").querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{if(S.cart[b.dataset.p]<left(b.dataset.p))S.cart[b.dataset.p]++;save();nav();openCart()});
 const cc=$("#cc");if(cc){cc.oninput=()=>cc.value=cc.value.replace(/\D/g,"").slice(0,16).replace(/(.{4})/g,"$1 ").trim();$("#ce").oninput=e=>{let v=e.target.value.replace(/\D/g,"").slice(0,4);e.target.value=v.length>2?v.slice(0,2)+"/"+v.slice(2):v};
-$("#pay").onclick=()=>{const num=cc.value.replace(/\s/g,""),ex=$("#ce").value,cv=$("#cv").value;let e="";
+$("#pay").onclick=async()=>{const num=cc.value.replace(/\s/g,""),ex=$("#ce").value,cv=$("#cv").value;let e="";
 if(!$("#cn").value.trim())e="Kart sahibinin adını yazın.";else if(num.length!==16)e="Kart nömrəsi 16 rəqəm olmalıdır.";else if(!/^(0[1-9]|1[0-2])\/\d\d$/.test(ex))e="Bitmə tarixi AA/İİ formatında olmalıdır.";else if(!/^\d{3,4}$/.test(cv))e="CVC 3–4 rəqəm olmalıdır.";
 if(e){$("#ce2").innerHTML=`<div class="err">${e}</div>`;return}
+if(FB){const ks=Object.keys(S.cart).filter(i=>D[i].fid);if(ks.length){try{const refs=ks.map(i=>FB.db.collection("dishes").doc(D[i].fid));await FB.db.runTransaction(async tx=>{const sn=await Promise.all(refs.map(r=>tx.get(r)));sn.forEach((x,k)=>{const dd=x.data()||{};if(!x.exists||dd.deleted||dd.active===false||dd.stock<S.cart[ks[k]])throw new Error("stock:"+D[ks[k]].n);tx.update(refs[k],{stock:dd.stock-S.cart[ks[k]]})})});ks.forEach(i=>{D[i].stock-=S.cart[i]})}catch(x){$("#ce2").innerHTML=`<div class="err">${String(x.message).startsWith("stock:")?"“"+x.message.slice(6)+"” üçün kifayət qədər qutu qalmayıb. Menyunu yeniləyin.":"Ödəniş alınmadı, yenidən cəhd edin."}</div>`;return}}}
 let total=0,save2=0,c=0;Object.keys(S.cart).forEach(i=>{const d=D[i],r=rn(d.r);for(let k=0;k<S.cart[i];k++){const A="0123456789ABCDEF";let code="TBX-"+String(Math.floor(Math.random()*9000)+1000)+"-"+Array.from({length:4},()=>A[Math.floor(Math.random()*16)]).join("");
 S.tix.unshift({code,dish:d.n,rest:r.n,addr:r.a,price:nw(d.p),st:"ready"});if(FB&&CU)FB.db.collection("tickets").doc(code).set({code,rid:d.r,dish:d.n,price:nw(d.p),uid:CU,ts:Date.now(),st:"ready"}).catch(()=>{});total+=nw(d.p);save2+=d.p-nw(d.p);c++}});
 {const ts=Date.now();S.ord.push({ts,n:c,total,save:save2});const l4=LS.get("tabex_c_"+CU,{});l4[ts]=num.slice(-4);LS.set("tabex_c_"+CU,l4)}S.cart={};S.banner=c;S.tab="all";save();closeCart();location.hash="qr";render();anim()}}}
 function closeCart(){$("#ov").classList.remove("on");$("#dr").classList.remove("on");if(view()==="menu")D.forEach(d=>slot(d.id))}
-$("#cartBtn").onclick=openCart;$("#ov").onclick=closeCart;addEventListener("hashchange",()=>{render();anim();scrollTo(0,0)});
+$("#cartBtn").onclick=openCart;$("#ov").onclick=closeCart;document.addEventListener("click",e=>{const o=e.target.closest("[data-open]");if(o){e.preventDefault();e.stopPropagation();location.hash="r/"+o.dataset.open;return}
+const c=e.target.closest("[data-rc]");if(c){S.rc=c.dataset.rc;const id=S.rcr;$("#gr").innerHTML=gridHTML(D.filter(d=>d.r===id&&!d.h&&(!S.rc||d.c===S.rc)));document.querySelectorAll("#gr .slot").forEach(bindSlot);document.querySelectorAll("[data-rc]").forEach(b=>{const on=b.dataset.rc===S.rc;b.style.background=on?"#1c4a33":"#fff";b.style.color=on?"#fff":"inherit"})}},true);
+addEventListener("hashchange",()=>{render();anim();scrollTo(0,0)});
 addEventListener("scroll",()=>document.querySelector("header").classList.toggle("sc",scrollY>8),{passive:true});
 if(FBON){render();fbInit().then(loadDishes).then(()=>{let first=true;FB.auth.onAuthStateChanged(async u=>{if(first){first=false;try{if(u)await enter(u)}catch(e){}booting=false;render();anim()}else if(!u&&CU){CU=null;render()}})}).catch(()=>{booting=false;render()})}
 else{(function(){const ss=LS.get("tabex_session",null),u=ss&&users()[ss];if(u){CU=ss;U={name:u.name,user:u.username,since:u.created};loadUser()}})();
