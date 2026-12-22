@@ -222,6 +222,12 @@ if(!pwOK(a1))return bad("Yeni parol ən azı 8 simvol, hərf və rəqəm olmalı
 try{const u=FB.auth.currentUser;await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,a0));await u.updatePassword(a1);out(`<div class="ok" style="padding:10px 14px">${ic("check",16)} Parol yeniləndi.</div>`)}catch(e){bad(e.code==="auth/invalid-credential"||e.code==="auth/wrong-password"?"Cari parol yanlışdır.":"Xəta baş verdi, yenidən cəhd edin.")}}
 function loadUser(){const d=LS.get("tabex_u_"+CU,{});S={...S,cart:d.cart||{},tix:d.tix||[],ord:d.ord||[],filter:"all",tab:"all",q:"",banner:false,show:false}}
 function setUser(key){const u=users()[key];CU=key;U={name:u.name,user:u.username,since:u.created};LS.set("tabex_session",key);loadUser()}
+function askOut(yes){if(document.getElementById("lo"))return;const w=document.createElement("div");w.id="lo";w.setAttribute("role","dialog");w.setAttribute("aria-modal","true");
+w.style.cssText="position:fixed;inset:0;z-index:100;background:rgba(16,28,22,.5);display:flex;align-items:center;justify-content:center;padding:20px";
+w.innerHTML='<div style="background:#fff;color:#1c2b23;border-radius:18px;padding:22px;width:100%;max-width:320px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.25)"><div style="font-size:17px;font-weight:700;margin-bottom:18px">Çıxış etmək istəyirsiniz?</div><div style="display:flex;gap:10px"><button type="button" data-n style="flex:1;height:44px;border-radius:12px;border:1px solid #d5ddd8;background:#fff;color:#1c2b23;font:inherit;font-weight:600;cursor:pointer">Xeyr</button><button type="button" data-y style="flex:1;height:44px;border-radius:12px;border:0;background:#2a3d34;color:#fff;font:inherit;font-weight:600;cursor:pointer">Bəli, çıx</button></div></div>';
+const esc_=e=>{if(e.key==="Escape")close()},close=()=>{w.remove();document.removeEventListener("keydown",esc_)};
+w.onclick=e=>{if(e.target===w||e.target.closest("[data-n]"))close();else if(e.target.closest("[data-y]")){close();yes()}};
+document.addEventListener("keydown",esc_);document.body.appendChild(w);w.querySelector("[data-n]").focus()}
 function logout(){closeCart();const fp=FBON?fbPush():null;CU=null;S={...S,cart:{},tix:[],ord:[],banner:false};try{localStorage.removeItem("tabex_session")}catch(e){}if(FB)Promise.resolve(fp).then(()=>FB.auth.signOut());location.hash="login";render()}
 const DECOR=`<svg class="d" style="left:0;top:0;width:190px" viewBox="0 0 190 140"><path d="M0 0C60 0 140 30 182 76C110 106 30 82 0 42Z" fill="#97b35f"/><path d="M0 74C40 70 100 86 136 130C80 146 20 126 0 100Z" fill="#7fa060" opacity=".85"/></svg>
 <svg class="d" style="left:50%;top:0;width:210px;margin-left:-105px" viewBox="0 0 200 230"><g fill="#2e422d">${[0,72,144,216,288].map(a=>`<ellipse cx="100" cy="52" rx="36" ry="46" transform="rotate(${a} 100 100)"/>`).join("")}<circle cx="100" cy="100" r="45"/><path d="M82 120L118 120L100 225Z"/></g></svg>
@@ -277,7 +283,7 @@ function bump(){const c=$("#cartBtn");c.classList.remove("bump");void c.offsetWi
 function nav(){navRender();navFx()}
 function navRender(){const v=view();$("#nav").innerHTML=[["menu","Menyu"],["qr","QR Kodlar"+(S.tix.length?` (${S.tix.length})`:"")],["profile","Profil"],["settings","Tənzimləmələr"]].map(([h,t])=>`<a href="#${h}" class="${v===h?"on":""}">${t}</a>`).join("")+`<a href="#" id="out">Çıxış</a>`;
 $("#bnav").innerHTML=[["menu","Menyu","food"],["qr","QR Kod","qr"],["profile","Profil","user"],["settings","Ayarlar","gear"]].map(([h,t,i])=>`<a href="#${h}" class="${v===h||(v==="rest"&&h==="menu")?"on":""}">${ic(i,22)}<span>${t}</span></a>`).join("");
-$("#cartBtn").innerHTML=`${ic("bag")} Səbət (${cnt()})`;$("#out").onclick=e=>{e.preventDefault();logout()}}
+$("#cartBtn").innerHTML=`${ic("bag")} Səbət (${cnt()})`;$("#out").onclick=e=>{e.preventDefault();askOut(logout)}}
 const view=()=>location.hash.startsWith("#r/")?"rest":["menu","qr","profile","settings"].includes(location.hash.slice(1))?location.hash.slice(1):"menu";
 
 const left=id=>D[id]&&D[id].fid?D[id].stock:Infinity;
