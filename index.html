@@ -238,7 +238,7 @@ const DECOR=`<svg class="d" style="left:0;top:0;width:190px" viewBox="0 0 190 14
 function vAuth(m){
 const pw=(id,ph)=>`<div class="pw"><input class="ai" id="${id}" type="password" placeholder="${ph}" autocomplete="off"><button type="button" data-eye="${id}" aria-label="Göstər">${ic("eye",18)}</button></div>`;
 const f=(l,id,ph,t)=>`<label class="al">${l}</label><input class="ai" id="${id}" type="${t||"text"}" placeholder="${ph}" autocomplete="off">`;
-const U1=f("İstifadəçi adı:","u","məs. Happy_user123"),N1=f("Ad və Soyad:","n","məs. Camal Həbibizadə");
+const U1=f("İstifadəçi adı:","u","məs. Happy_user123"),N1=f("Ad və Soyad:","n","məs. Camal Həbibzadə");
 const T={login:["Tabex-ə xoş gəldiniz!","Yerli mətbəxlərdə minimum 60% endirim · QR kodla təhvil"],register:["Qeydiyyatdan Keç","Yemək sifarişi etmək üçün unikal Tabex hesabı yaradın"]}[m];
 const B={
 login:U1+`<label class="al">Parol:</label>`+pw("p","Ən azı 8 simvol (hərf + rəqəm)")+`<div id="ae"></div><button class="ab" id="go" style="margin-top:28px">Daxil Ol</button><button class="ab" data-go="register">Qeydiyyatdan Keç</button>`,
